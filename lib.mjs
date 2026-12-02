@@ -166,7 +166,7 @@ export function slotsOf(sc, now) {
 
 // the watch (every 15 minutes), only what is critical: a run that failed without its product, or a scheduled run that did not happen
 // within `graceH` hours. Every alert has a key, so it is sent once (the watch keeps the keys).
-export function watchAlerts({ bots, events, now, graceH = 3 }) {
+export function watchAlerts({ bots, events, now, graceH = 3, silentH = 12 }) {
   const esc = (s) => String(s ?? '').replace(/[<&>]/g, (c) => ({ '<': '&lt;', '&': '&amp;', '>': '&gt;' }[c]));
   const out = [];
   for (const b of bots) {
@@ -178,7 +178,14 @@ export function watchAlerts({ bots, events, now, graceH = 3 }) {
       out.push({ key: `fail|${b.bot}|${new Date(run.start).toISOString()}`,
         text: `🚨 <b>${esc(b.name)}</b>: ריצה נכשלה בלי תוצר (${ilHM(run.start)}${err?.station_id ? `, תחנה ${esc(err.station_id)}` : ''})${err?.text ? `\n<code>${esc(String(err.text).slice(0, 200))}</code>` : ''}` });
     }
-    if (!b.checkMissing || !b.schedule) continue;
+    if (!b.checkMissing) continue;
+    // a bot that reports 'idle' heartbeats (scout on the Mac) and then goes quiet: the Mac is off or its service stopped.
+    // 12 hours, so a night's sleep stays quiet; one alert per silence (keyed by the last report)
+    const lastTs = rows.length ? Date.parse(rows.at(-1).ts) : 0;
+    if (rows.some((r) => r.status === 'idle') && now - lastTs > silentH * 3600_000) {
+      out.push({ key: `silent|${b.bot}|${new Date(lastTs).toISOString()}`, text: `🔇 <b>${esc(b.name)}</b>: שקט כבר ${Math.floor((now - lastTs) / 3600_000)} שעות (דיווח אחרון ${ilHM(lastTs)}). ה-Mac כבוי או ישן, או שהשירות נעצר` });
+    }
+    if (!b.schedule) continue;
     const ran = b.schedule.station ? rows.filter((r) => r.station_id === b.schedule.station)          // webhook bots: the cron's station
       : b.schedule.hourly ? rows.filter((r) => b.pipelines[0].includes(r.station_id)) : rows;   // panda: the deals runs, not searches
     for (const slot of slotsOf(b.schedule, now)) {
