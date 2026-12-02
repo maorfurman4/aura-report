@@ -305,3 +305,17 @@ console.log('ok: report facts');
   assert.equal(facts.runs, 2); assert.equal(facts.expected, 2); assert.equal(facts.missing, 1);
   console.log('ok webhook bot counts only its cron station');
 }
+
+{ // scout on the Mac: 'idle' heartbeats every 30 minutes; 12 hours of silence is one alert, a night's sleep is not
+  const scout = { bot: 'scout', name: 'גפרי', schedule: null, checkMissing: true, pipelines: [['receive', 'act']], stations: [] };
+  const beat = (iso) => ({ bot: 'scout', ts: iso, station_id: 'receive', status: 'idle' });
+  const evs = [beat('2026-11-20T08:00:00Z'), beat('2026-11-20T08:30:00Z')];
+  const at = (iso) => watchAlerts({ bots: [scout], now: Date.parse(iso), events: evs });
+  assert.equal(at('2026-11-20T18:00:00Z').length, 0, '9.5 hours of quiet (a night) is not an alert');
+  const a = at('2026-11-20T21:00:00Z');
+  assert.deepEqual(a.map((x) => x.key), ['silent|scout|2026-11-20T08:30:00.000Z']);
+  assert.ok(a[0].text.includes('12 שעות'));
+  assert.equal(watchAlerts({ bots: [{ ...scout, checkMissing: false }], now: Date.parse('2026-11-20T21:00:00Z'), events: evs }).length, 0, 'off unless check_missing');
+  assert.equal(watchAlerts({ bots: [{ ...scout, bot: 'yahli' }], now: Date.parse('2026-11-20T21:00:00Z'), events: [{ ...evs[0], bot: 'yahli', status: 'done' }] }).length, 0, 'bots without heartbeats are not checked for silence');
+  console.log('ok heartbeat silence alert');
+}
