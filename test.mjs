@@ -292,3 +292,16 @@ console.log('ok: report facts');
   assert.equal(get.calls(), 1, 'a bad token is not retried');
   console.log('ok webhook check retry');
 }
+
+{ // a webhook bot answers messages all day: only runs through its schedule's station count as the scheduled run
+  const yahli = { bot: 'yahli', name: 'יהלי', schedule: { il: ['07:00', '21:00'], station: 'clock' }, checkMissing: true, pipelines: [['parse', 'router'], ['clock']], stations: [] };
+  const evs = [ev('yahli', '20T05:09:00', 'clock', 'done'), ev('yahli', '20T19:10:00', 'parse', 'done', 'a message, not the 21:00 plan')];
+  const now = Date.parse('2026-11-20T22:30:00Z');   // past the 3-hour grace of 21:00
+  const keys = watchAlerts({ bots: [yahli], now, events: evs }).map((a) => a.key);
+  assert.ok(keys.includes('miss|yahli|2026-11-20T19:00:00.000Z'), 'a message near 21:00 does not stand in for the evening plan');
+  assert.ok(!keys.includes('miss|yahli|2026-11-20T05:00:00.000Z'), 'the 07:00 plan ran');
+  const rows = evs.map((e, i) => ({ ...e, run_id: `r${i}`, kind: 'station' }));
+  const facts = botFacts(yahli, rows, { day: '2026-11-20', now });
+  assert.equal(facts.runs, 2); assert.equal(facts.expected, 2); assert.equal(facts.missing, 1);
+  console.log('ok webhook bot counts only its cron station');
+}

@@ -100,7 +100,9 @@ export function health({ failedRuns = 0, missing = 0, issues = [], costJump = 0 
 export function botFacts(bot, rows, { day, ai = [], aiWeek = [], openIssues = [], now = Date.now() }) {
   const runs = runsOf(rows);
   const deals = bot.pipelines[0]?.[0];
-  const scheduledRuns = bot.schedule?.hourly ? runs.filter((r) => r.stations.has(deals) || r.stations.has(bot.pipelines[0]?.[1])).length : runs.length;
+  // webhook bots (yahli, finance) also run on every message: only runs through their schedule's station count
+  const scheduledRuns = bot.schedule?.station ? runs.filter((r) => r.stations.has(bot.schedule.station)).length
+    : bot.schedule?.hourly ? runs.filter((r) => r.stations.has(deals) || r.stations.has(bot.pipelines[0]?.[1])).length : runs.length;
   const exp = expectedRuns(bot, day);
   const dayDone = now - ilDayStart(day) > 23.5 * 3600_000;                 // only a finished day can miss runs
   const missing = exp != null && dayDone ? Math.max(0, exp - scheduledRuns) : 0;
@@ -177,7 +179,8 @@ export function watchAlerts({ bots, events, now, graceH = 3 }) {
         text: `🚨 <b>${esc(b.name)}</b>: ריצה נכשלה בלי תוצר (${ilHM(run.start)}${err?.station_id ? `, תחנה ${esc(err.station_id)}` : ''})${err?.text ? `\n<code>${esc(String(err.text).slice(0, 200))}</code>` : ''}` });
     }
     if (!b.checkMissing || !b.schedule) continue;
-    const ran = b.schedule.hourly ? rows.filter((r) => b.pipelines[0].includes(r.station_id)) : rows;   // panda: the deals runs, not searches
+    const ran = b.schedule.station ? rows.filter((r) => r.station_id === b.schedule.station)          // webhook bots: the cron's station
+      : b.schedule.hourly ? rows.filter((r) => b.pipelines[0].includes(r.station_id)) : rows;   // panda: the deals runs, not searches
     for (const slot of slotsOf(b.schedule, now)) {
       if (slot + graceH * 3600_000 > now || slot < now - 24 * 3600_000 || slot < (b.scheduleSince || 0)) continue;   // a time added today is not owed yesterday
       if (ran.some((r) => { const t = Date.parse(r.ts); return t >= slot - 15 * 60_000 && t <= slot + graceH * 3600_000; })) continue;
