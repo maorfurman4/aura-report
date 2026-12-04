@@ -72,6 +72,10 @@ export function expectedRuns(bot, day) {
   return (sc.il || sc.utc || []).length;
 }
 
+// a level, not a count (rain_prob, temp_max, ok_pct): the day's highest value, not the sum of its runs
+// shortcut: by the key's name; a new level metric with another name needs adding here
+const LEVEL = /prob|pct|percent|temp|_max$|_min$|rate|score/;
+
 // numbers a bot reported for its products: the last station's "done" per run, plus numeric station metrics
 export function productsOf(bot, rows) {
   const last = new Set(bot.pipelines.map((p) => p.at(-1)));
@@ -79,7 +83,9 @@ export function productsOf(bot, rows) {
   for (const r of rows) {
     if (r.status === 'done' && last.has(r.station_id)) out.delivered++;
     for (const [k, v] of Object.entries(r.metrics || {})) {
-      if (typeof v === 'number' && Number.isFinite(v) && !['done', 'of', 'ms'].includes(k)) out.metrics[`${r.station_id}.${k}`] = (out.metrics[`${r.station_id}.${k}`] || 0) + v;
+      if (typeof v !== 'number' || !Number.isFinite(v) || ['done', 'of', 'ms'].includes(k)) continue;
+      const key = `${r.station_id}.${k}`, had = out.metrics[key];
+      out.metrics[key] = had === undefined ? v : LEVEL.test(k) ? Math.max(had, v) : had + v;
     }
   }
   return out;

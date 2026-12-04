@@ -22,6 +22,12 @@ assert.equal(expectedRuns(bot), 17);
 assert.equal(expectedRuns({ schedule: { il: ['07:00'] } }), null, 'only bots marked checkMissing expect runs');
 assert.equal(productsOf(bot, rows).delivered, 1);
 assert.equal(productsOf(bot, rows).metrics['broadcast.sent'], 1);
+{ // 4.12: debi's two runs reported rain_prob 100 each -> 200; a level is the day's max, a count still adds up
+  const wx = [{ station_id: 'weather', status: 'done', metrics: { rain_prob: 100, temp_max: 18, rain: 1 } },
+              { station_id: 'weather', status: 'done', metrics: { rain_prob: 60, temp_max: 21, rain: 1 } }];
+  const m = productsOf({ pipelines: [['weather']] }, wx).metrics;
+  assert.deepEqual([m['weather.rain_prob'], m['weather.temp_max'], m['weather.rain']], [100, 21, 2]);
+}
 assert.deepEqual(health({ failedRuns: 1, missing: 2, issues: [{ severity: 'critical', title: 'x' }] }).score, 100 - 15 - 20 - 20);
 assert.equal(health({ failedRuns: 9 }).score, 0, 'never below 0');
 
