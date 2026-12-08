@@ -266,7 +266,7 @@ export function claudeLines(row, now = Date.now()) {
 }
 
 // the Telegram summary: one line when all is well, the details only where something is wrong
-export function telegramText({ day, total, facts, problems = [], closed = [], budget: money, summary, late = false }) {
+export function telegramText({ day, total, facts, problems = [], closed = [], budget: money, summary, late = false, misreads = [] }) {
   const esc = (s) => String(s ?? '').replace(/[<&>]/g, (c) => ({ '<': '&lt;', '&': '&amp;', '>': '&gt;' }[c]));
   const cut = (s, n) => (String(s).length > n ? `${String(s).slice(0, n)}…` : String(s));
   const name = Object.fromEntries(facts.map((f) => [f.bot, f.name]));
@@ -285,6 +285,7 @@ export function telegramText({ day, total, facts, problems = [], closed = [], bu
     else if (p.sample) lines.push(`  <code>${esc(cut(p.sample, 160))}</code>`);
     if (p.suggestion) lines.push(`  מה לבדוק: ${esc(cut(p.suggestion, 220))}${p.file ? ` (${esc(p.file)}${p.line ? `:${p.line}` : ''})` : ''}`);
   }
+  if (misreads.length) lines.push('', `🤔 יהלי לא הבין ${misreads.length} פעמים השבוע (הפירוט בקובץ הידע)`);
   if (closed.length) lines.push('', `✅ נסגרו לבד (3 ימים בלי להופיע): ${closed.map((p) => esc(p.title || p.station || 'שגיאה')).join(', ')}`);
   if (summary) lines.push('', esc(summary));
   let text = lines.join('\n');
@@ -309,7 +310,7 @@ const schedText = (sc) => (!sc ? 'לפי בקשה (webhook)' : sc.hourly ? `כל
 
 // -> markdown (Hebrew). week = [{day, bots: [botFacts]}] for the last 7 days including `day`; ai = {week, month} rows
 // of ai_usage_daily with bot; changes = aura_changes of the last 30 days. Capped so the file stays short.
-export function knowledgeMd({ day, builtAt, bots, week = [], issues = [], changes = [], ai = {}, money, suggestions = [], lessons = [] }) {
+export function knowledgeMd({ day, builtAt, bots, week = [], issues = [], changes = [], ai = {}, money, suggestions = [], lessons = [], misreads = [] }) {
   const weekFrom = ilDayStart(day) - 6 * 86_400_000, undone = new Set(changes.map((c) => c.undo_of).filter(Boolean));
   const sum = (rows, bot) => (rows || []).filter((r) => r.bot === bot).reduce((n, r) => n + (Number(r.cost_usd) || 0), 0);
   const open = issues.filter((i) => ['new', 'open', 'regressed'].includes(i.status));
@@ -330,6 +331,9 @@ export function knowledgeMd({ day, builtAt, bots, week = [], issues = [], change
     out.push(seen.length ? 'נכשל השבוע:' : 'נכשל השבוע: כלום');
     for (const i of seen.slice(0, 5)) out.push(`- ${i.title || i.sample?.slice(0, 60) || 'שגיאה'} (${i.count || 0})${i.file ? ` ${i.file}:${i.line}` : ''} — ${STATUS_HE[i.status] || i.status}${i.station ? ` · תחנה ${i.station}` : ''}`);
     if (seen.length > 5) out.push(`- ועוד ${seen.length - 5}`);
+    // 8.12: a bot that misread Maor (station "misread": his words, what it did, what he meant) — the cases to fix next
+    const mr = misreads.filter((m) => m.bot === b.bot);
+    if (mr.length) out.push(`לא הבין השבוע (${mr.length}):`, ...mr.slice(0, 10).map((m) => `- ${dm(m.ts)} ${m.text || ''}`));
     const ch = changes.filter((c) => c.bot === b.bot && !c.undo_of);
     if (ch.length) out.push('הגדרות ששונו (30 יום):', ...ch.slice(0, 5).map((c) => `- ${dm(c.ts)} ${c.key}: ${val(c.old)}→${val(c.new)} (${c.actor})${undone.has(c.id) ? ' (בוטל)' : ''}`));
     out.push(`עלות AI: השבוע ${usd2(sum(ai.week, b.bot))} · החודש ${usd2(sum(ai.month, b.bot))}${today?.costPerProduct != null ? ` · לתוצר היום ${usd2(today.costPerProduct)}` : ''}`);
