@@ -24,8 +24,10 @@ if (env.REPORT_SCHEDULED && !env.REPORT_DAY) {
 }
 
 // ---------- the day's data ----------
+// a "misread" row (Yahli misunderstood Maor, 8.12) is not a run and not a problem: kept out of the facts, listed on its own
 const events = (await sb(`bot_events?select=id,ts,bot,kind,text,station_id,status,metrics,run_id&ts=gte.${from}&ts=lt.${to}&order=ts.asc&limit=20000`))
-  .filter((r) => ilDay(Date.parse(r.ts)) === day);
+  .filter((r) => ilDay(Date.parse(r.ts)) === day && r.station_id !== 'misread');
+const misreads = await sb(`bot_events?select=ts,bot,text,metrics&station_id=eq.misread&ts=gte.${new Date(ilDayStart(day) - 6 * 86_400_000).toISOString()}&ts=lt.${to}&order=ts.desc&limit=50`);
 const aiRows = await sb(`ai_usage_daily?select=day,bot,station,model,calls,cost_usd&day=gte.${weekFrom}&day=lte.${day}`);
 const aiMonth = await sb(`ai_usage_daily?select=day,bot,cost_usd&day=gte.${day.slice(0, 7)}-01&day=lte.${day}`);
 let issues = await sb(`bot_issues?select=*&order=id.asc`);
@@ -113,14 +115,14 @@ for (const it of closed) {
 const auraCfg = await sb('rpc/aura_config', { method: 'POST', body: JSON.stringify({ p_bot: 'aura' }) }).catch(() => null);   // Maor's budget field
 const money = budget(aiMonth, day, limitOf(auraCfg, env.REPORT_BUDGET));
 const cost = usage ? (usage.prompt_tokens * 0.1 + usage.completion_tokens * 0.5) / 1e6 : null;   // gpt-6-luna's price (bot-office/office/lib/prices.mjs)
-const knowledge = knowledgeMd({ day, builtAt: Date.now(), bots, week: [...week6, { day, bots: facts }], issues, changes, ai: { week: aiRows, month: aiMonth }, money, suggestions: analysis?.suggestions || [], lessons });
+const knowledge = knowledgeMd({ day, builtAt: Date.now(), bots, week: [...week6, { day, bots: facts }], issues, changes, ai: { week: aiRows, month: aiMonth }, money, suggestions: analysis?.suggestions || [], lessons, misreads });
 const report = { day, knowledge, facts: { total, bots: facts, newProblems: [...touched.values()].filter((i) => i._new).length, regressed: [...touched.values()].filter((i) => i.status === 'regressed').length, closed: closed.length, budget: money }, analysis, model: env.OPENAI_API_KEY ? model : null, cost_usd: cost, created_at: new Date().toISOString() };   // a rerun of the same day shows when it was rebuilt
 await sb('bot_reports?on_conflict=day', { method: 'POST', body: JSON.stringify(report), headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } });
 console.log(`[report] saved: ${total.runs} runs, ${total.failedRuns} failed, ${touched.size} problems seen, AI $${total.aiCost}`);
 
 // ---------- Telegram: a short summary ----------
 if (!env.REPORT_DAY) {
-  const text = telegramText({ day, total, facts, problems: [...touched.values()], closed, budget: money, summary: analysis?.summary, late: Boolean(env.REPORT_MORNING) });
+  const text = telegramText({ day, total, facts, problems: [...touched.values()], closed, budget: money, summary: analysis?.summary, late: Boolean(env.REPORT_MORNING), misreads });
   // a "✔️ תיקנתי" button per problem still open; the aura-watch function (Supabase) gets the press
   const open = [...touched.values()].filter((i) => i.id && i.status !== 'fixed').slice(0, 6);
   const buttons = open.length ? { reply_markup: { inline_keyboard: open.map((i) => [{ text: `✔️ תיקנתי: ${String(i.title || i.station || 'שגיאה').slice(0, 40)}`, callback_data: `fixed:${i.id}` }]) } } : {};

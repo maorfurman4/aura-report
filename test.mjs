@@ -51,6 +51,8 @@ assert.ok(tg({ facts: [{ ...f, health: 100, healthMinus: [] }] }).includes('כל
 const t = tg({ problems: [{ bot: 'panda', station: 'fit', _new: true, title: 'x<y', explanation: 'למה', suggestion: 'מה', file: 'a.js', line: 3, day_counts: { '2026-11-20': 2 } }], late: true });
 assert.ok(t.startsWith('⚠️') && t.includes('🔴 <b>פנדה</b>') && t.includes('🟢 תקינים: חדשות'));
 assert.ok(t.includes('x&lt;y') && t.includes('×2') && t.includes('מה לבדוק: מה (a.js:3)') && !t.includes('localhost'));
+assert.ok(tg({ misreads: [{ bot: 'yahli' }, { bot: 'yahli' }] }).includes('🤔 יהלי לא הבין 2 פעמים השבוע'), 'misreads line');
+assert.ok(!tg({}).includes('🤔'), 'no misreads, no line');
 const long = tg({ problems: Array.from({ length: 40 }, () => ({ bot: 'panda', explanation: 'א'.repeat(220), suggestion: 'ב'.repeat(220) })) });
 assert.ok(long.length <= 4000 && long.endsWith('\n…'), 'Telegram\'s limit, cut on a line');
 // problems close by themselves after 3 clean days, only while the bot keeps running
@@ -148,6 +150,15 @@ console.log('ok: report facts');
   const cs = cleanSuggestions([{ bot: 'mail', text: 'a', action: { key: 'DAILY_LIMIT', value: 5 } }, { bot: 'mail', text: 'b', action: { key: 'NOPE', value: 1 } }, { bot: 'debi', text: 'c', action: { key: 'DAILY_LIMIT', value: 1 } }, { bot: 'mail', text: 'd', action: { key: 'DAILY_LIMIT' } }], kbots);
   assert.deepEqual(cs.map((s) => s.action || null), [{ key: 'DAILY_LIMIT', value: 5 }, null, null, null]);
   assert.equal(cleanSuggestions(null, kbots).length, 0);
+  // 8.12: Yahli's misreads (station "misread", status done) get their own list, with his words
+  const ybot = botOf({ id: 'yahli', name: 'יהלי', stations: [{ id: 'agent', name: 'הסוכן', does: 'x' }] });
+  const mr = [{ ts: ts('2026-11-21'), bot: 'yahli', text: '«תעביר את יום הולדת לדודו ל-16» → change_event · התכוון: ליום 16' },
+    { ts: ts('2026-11-19'), bot: 'yahli', text: '«אמממ» → - · התכוון: -' }];
+  const ymd = knowledgeMd({ day, builtAt: Date.now(), bots: [ybot, ...kbots], misreads: mr });
+  const ysec = ymd.split('## ')[1];
+  assert.ok(ysec.startsWith('יהלי (yahli)') && ysec.includes('לא הבין השבוע (2):') && ysec.includes('- 21.11 «תעביר את יום הולדת לדודו ל-16» → change_event · התכוון: ליום 16'), ysec);
+  assert.ok(!knowledgeMd({ day, builtAt: Date.now(), bots: kbots, misreads: mr }).includes('לא הבין'), 'only under the bot that misread');
+  assert.ok(!md.includes('לא הבין'), 'no misreads, no line');
   assert.equal(cleanSuggestions(Array(9).fill({ bot: 'mail', text: 'x' }), kbots).length, 6);
   console.log('ok: knowledge file');
 }
