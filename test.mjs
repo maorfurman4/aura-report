@@ -100,6 +100,7 @@ const alerts = watchAlerts({ bots: wb, now: NOW, events: [
 ] });
 assert.deepEqual(alerts.map((a) => a.key), ['miss|debi|2026-11-19T20:00:00.000Z', 'fail|panda|2026-11-20T11:00:00.000Z'],
   'debi ran at 05:30 but not at 22:00 yesterday; news ran late but within 3 hours; panda delivered at 12:00 despite an error, not at 13:00');
+assert.deepEqual(watchAlerts({ bots: wb.map((b) => ({ ...b, paused: true })), now: NOW, events: [ev('panda', '20T11:00:00', 'slot', 'working'), ev('panda', '20T11:01:00', 'fit', 'error')] }), [], 'a paused bot gets no alerts');
 assert.ok(alerts[0].text.includes('22:00 לא קרתה') && alerts[1].text.includes('תחנה fit') && alerts[1].text.includes('boom &lt;x&gt;'));
 assert.equal(watchAlerts({ bots: wb.slice(2), now: Date.parse('2026-11-20T11:05:00Z'), events: [ev('panda', '20T11:00:00', 'slot', 'working'), ev('panda', '20T11:01:00', 'fit', 'error')] }).length, 0, 'a run 4 minutes old may still retry');
 // the registry row (public.bots) and the budget alert
