@@ -122,9 +122,11 @@ console.log(`[report] saved: ${total.runs} runs, ${total.failedRuns} failed, ${t
 
 // ---------- Telegram: a short summary ----------
 if (!env.REPORT_DAY) {
-  const text = telegramText({ day, total, facts, problems: [...touched.values()], closed, budget: money, summary: analysis?.summary, late: Boolean(env.REPORT_MORNING), misreads });
+  // a bot Maor paused in AURA never runs, so its open problems never close by themselves: leave it out of the message
+  const paused = new Set(bots.filter((b) => b.paused).map((b) => b.bot)), live = (x) => !paused.has(x.bot);
+  const text = telegramText({ day, total, facts: facts.filter(live), problems: [...touched.values()].filter(live), closed: closed.filter(live), budget: money, summary: analysis?.summary, late: Boolean(env.REPORT_MORNING), misreads });
   // a "✔️ תיקנתי" button per problem still open; the aura-watch function (Supabase) gets the press
-  const open = [...touched.values()].filter((i) => i.id && i.status !== 'fixed').slice(0, 6);
+  const open = [...touched.values()].filter((i) => live(i) && i.id && i.status !== 'fixed').slice(0, 6);
   const buttons = open.length ? { reply_markup: { inline_keyboard: open.map((i) => [{ text: `✔️ תיקנתי: ${String(i.title || i.station || 'שגיאה').slice(0, 40)}`, callback_data: `fixed:${i.id}` }]) } } : {};
   if (await telegram(text, buttons)) await sb(`bot_reports?day=eq.${day}`, { method: 'PATCH', body: JSON.stringify({ telegram: true }), headers: { Prefer: 'return=minimal' } });
 }
