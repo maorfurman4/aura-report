@@ -176,6 +176,7 @@ export function watchAlerts({ bots, events, now, graceH = 3, silentH = 12 }) {
   const esc = (s) => String(s ?? '').replace(/[<&>]/g, (c) => ({ '<': '&lt;', '&': '&amp;', '>': '&gt;' }[c]));
   const out = [];
   for (const b of bots) {
+    if (b.paused) continue;   // Maor stopped it in AURA: no alerts about it, even if a run was started by hand
     const rows = events.filter((e) => e.bot === b.bot), last = new Set(b.pipelines.map((p) => p.at(-1)));
     for (const run of runsOf(rows)) {
       if (!run.failed || run.end > now - 10 * 60_000 || run.end < now - 2 * 3600_000) continue;   // a run still going may retry

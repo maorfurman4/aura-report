@@ -8,8 +8,7 @@
 //                       once (aura_dispatches). All switches off = {dispatched: 0}.
 // Jobs need the x-watch-key header (public.watch_key(), kept in Supabase Vault); Telegram is checked by its secret token.
 // Secrets (Edge Functions > Secrets): REPORT_TELEGRAM_TOKEN, REPORT_TELEGRAM_CHAT, GH_DISPATCH_TOKEN,
-// YAHLI_TELEGRAM_TOKEN, FINANCE_TELEGRAM_TOKEN. A missing one turns its part off. Optional: REPORT_BUDGET (default 15; Maor's field in AURA wins),
-// RENDER_HEALTH_URL (default the Panda search bot's /health).
+// YAHLI_TELEGRAM_TOKEN, FINANCE_TELEGRAM_TOKEN. A missing one turns its part off. Optional: REPORT_BUDGET (default 15; Maor's field in AURA wins).
 import { auraSinceOf, auraTimesOf, botOf, budget, budgetAlert, minutesAlert, dispatchBody, ilDay, ilDayStart, limitOf, runSchedule, scheduleJobs, watchAlerts, webhookInfo, withAuraTimes } from '../lib.mjs';
 
 const env = (k: string) => Deno.env.get(k) || '';
@@ -59,12 +58,6 @@ async function watch() {
   // GitHub Actions minutes of the private repos (the office on the Mac writes the count): 80%, then out
   const gm = minutesAlert((await sb('aura_metrics?select=value&key=eq.actions_minutes').catch(() => []))?.[0]?.value);
   if (gm && await once(gm.key, gm.text)) sent.push(gm.key);
-  // Render (Panda's search bot, the reels approval): only 07-23, when its own pinger keeps it awake, so this adds no hours
-  const hr = ilHour(now);
-  if (hr >= 7 && hr < 23) {
-    const r = await fetch(env('RENDER_HEALTH_URL') || 'https://panda-ali-bot.onrender.com/health', { signal: AbortSignal.timeout(60_000) }).catch(() => null);
-    if (!r?.ok && await once(`render|${today}|${hr}`, `🚨 <b>Render</b>: השרת של פנדה (בוט החיפוש ואישור הרילס) לא עונה${r ? ` (${r.status})` : ''}`)) sent.push('render');
-  }
   // the bots that only answer messages: Telegram tells whether their webhook is set and whether it fails
   for (const [bot, name, token] of [['yahli', 'יהלי', env('YAHLI_TELEGRAM_TOKEN')], ['finance', 'בוט הכספים', env('FINANCE_TELEGRAM_TOKEN')]]) {
     if (!token) { hooks[bot] = 'no token'; continue; }

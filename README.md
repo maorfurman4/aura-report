@@ -25,7 +25,7 @@ a fallback). It also gets the "✔️ תיקנתי" buttons of the nightly messa
 Secrets (Supabase > Edge Functions > Secrets): REPORT_TELEGRAM_TOKEN, REPORT_TELEGRAM_CHAT, GH_DISPATCH_TOKEN
 (fine-grained, this repo only, Actions: read and write), YAHLI_TELEGRAM_TOKEN, FINANCE_TELEGRAM_TOKEN.
 Deploy with `watch/index.ts` and `lib.mjs` (the function imports it from `..`). It also alerts at 80% of the month's AI
-budget and once it is over (REPORT_BUDGET, default $15), and when Render (Panda's search bot) does not answer, 07-23.
+budget and once it is over (REPORT_BUDGET, default $15). It does not check Render (Panda's search bot).
 - **Central scheduler** (`?job=schedule`, pg_cron `aura-schedule` every 5 minutes, bot-office `office/sql/2026-11-22-scheduler.sql`):
   starts a GitHub-dispatched bot (`bots.dispatch`: repo, workflow file, input name, fixed inputs, default times) at Maor's
   `RUN_TIMES` (Israel time) only while its `AURA_SCHEDULES` setting is on and it is not paused; each (bot, slot) once
